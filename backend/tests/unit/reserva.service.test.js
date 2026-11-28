@@ -24,6 +24,7 @@ const prismaMock = {
         findMany: jest.fn(),
         findUnique: jest.fn(),
         findFirst: jest.fn(),
+        count: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
         delete: jest.fn(),
@@ -36,6 +37,7 @@ beforeEach(() => {
     jest.resetAllMocks();
     jest.useFakeTimers({ now: new Date('2026-10-06T15:00:00.000Z') });
     prismaMock.$transaction.mockImplementation((operacao) => operacao(prismaMock));
+    prismaMock.reserva.count.mockResolvedValue(0);
 });
 
 afterEach(() => {
@@ -460,5 +462,32 @@ describe('Regressão - validações compartilhadas na atualização', () => {
         expect(prismaMock.reserva.update).toHaveBeenCalledWith(expect.objectContaining({
             data: { date: new Date('2099-10-11T00:00:00.000Z') },
         }));
+    });
+
+    test('rejeita criação quando o usuário já atingiu o limite de 2 horários na semana', async () => {
+        prismaMock.usuario.findUnique.mockResolvedValue({ id: 1, active: true });
+        prismaMock.quadra.findUnique.mockResolvedValue({ id: 1, active: true });
+        prismaMock.reserva.findFirst.mockResolvedValue(null);
+        prismaMock.reserva.count.mockResolvedValue(2);
+
+        await expect(
+            reservaService.criarReserva({
+                usuarioId: 1,
+                quadraId: 1,
+                date: new Date('2099-10-10'),
+                startTime: '14:00',
+                endTime: '15:00',
+            })
+        ).rejects.toThrow('Limite semanal atingido');
+        expect(prismaMock.reserva.create).not.toHaveBeenCalled();
+    });
+
+    test('rejeita reagendamento quando a semana de destino já possui 2 reservas do usuário', async () => {
+        prismaMock.reserva.count.mockResolvedValue(2);
+
+        await expect(
+            reservaService.atualizarReserva(1, { date: '2099-10-19' })
+        ).rejects.toThrow('Limite semanal atingido');
+        expect(prismaMock.reserva.update).not.toHaveBeenCalled();
     });
 });

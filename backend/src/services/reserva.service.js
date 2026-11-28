@@ -1,10 +1,12 @@
 import {
+    LIMITE_RESERVAS_POR_SEMANA,
     ReservaValidationError,
     ReservaNotFoundError,
     ReservaConflictError,
     ReservaForbiddenError,
     inicioReservaNoFuturo,
     normalizarDataReserva,
+    obterIntervaloSemanaReserva,
     validarIdReserva,
     validarHorariosReserva,
     validarDataFuturaReserva,
@@ -13,6 +15,7 @@ import { USUARIO_PUBLICO_SELECT } from '../lib/usuario.select.js';
 
 const STATUS_ATIVA = 'ATIVA';
 const STATUS_CANCELADA = 'CANCELADA';
+const STATUS_CONCLUIDA = 'CONCLUIDA';
 const STATUS_VALIDOS = new Set(['ATIVA', 'CANCELADA', 'CONCLUIDA']);
 const ERRO_REGISTRO_NAO_ENCONTRADO = 'P2025';
 
@@ -32,6 +35,37 @@ const INCLUDE_RESERVA = {
 async function travarQuadraNaTransacao(banco, quadraId) {
     if (typeof banco.$executeRaw === 'function') {
         await banco.$executeRaw`SELECT pg_advisory_xact_lock(${Number(quadraId)})`;
+    }
+}
+
+async function travarUsuarioNaTransacao(banco, usuarioId) {
+    if (typeof banco.$executeRaw === 'function') {
+        await banco.$executeRaw`SELECT pg_advisory_xact_lock(2, ${Number(usuarioId)})`;
+    }
+}
+
+async function verificarLimiteSemanal(data, banco, id = null) {
+    if (typeof banco.reserva?.count !== 'function') {
+        return;
+    }
+
+    const { inicioSemana, fimSemana } = obterIntervaloSemanaReserva(data.date);
+    const totalNaSemana = await banco.reserva.count({
+        where: {
+            ...(id ? { id: { not: id } } : {}),
+            usuarioId: data.usuarioId,
+            status: { in: [STATUS_ATIVA, STATUS_CONCLUIDA] },
+            date: {
+                gte: inicioSemana,
+                lte: fimSemana,
+            },
+        },
+    });
+
+    if (totalNaSemana >= LIMITE_RESERVAS_POR_SEMANA) {
+        throw new ReservaValidationError(
+            `Limite semanal atingido: cada usuário pode reservar no máximo ${LIMITE_RESERVAS_POR_SEMANA} horários por semana.`
+        );
     }
 }
 
@@ -226,10 +260,12 @@ export function createReservaService(prisma, { agora = () => new Date() } = {}) 
         };
 
         return prisma.$transaction(async (banco) => {
+            await travarUsuarioNaTransacao(banco, dados.usuarioId);
             await travarQuadraNaTransacao(banco, dados.quadraId);
             await validarUsuario(dados.usuarioId, banco);
             await validarQuadra(dados.quadraId, banco);
             await verificarConflito(dados, banco);
+            await verificarLimiteSemanal(dados, banco);
 
             return banco.reserva.create({
                 data: dados,
@@ -274,10 +310,14 @@ export function createReservaService(prisma, { agora = () => new Date() } = {}) 
             if (data.quadraId !== undefined) {
                 validarIdReserva(data.quadraId, 'quadraId');
             }
+            const usuarioAlvo = data.usuarioId ?? reservaAtual.usuarioId;
+            if (data.usuarioId !== undefined) {
+                validarIdReserva(data.usuarioId, 'usuarioId');
+            }
+            await travarUsuarioNaTransacao(banco, usuarioAlvo);
             await travarQuadraNaTransacao(banco, quadraAlvo);
 
             if (data.usuarioId !== undefined) {
-                validarIdReserva(data.usuarioId, 'usuarioId');
                 await validarUsuario(data.usuarioId, banco);
             }
 
@@ -301,6 +341,7 @@ export function createReservaService(prisma, { agora = () => new Date() } = {}) 
             );
 
             await verificarConflito(dadosAtualizados, banco, id);
+            await verificarLimiteSemanal(dadosAtualizados, banco, id);
 
             try {
                 return await banco.reserva.update({

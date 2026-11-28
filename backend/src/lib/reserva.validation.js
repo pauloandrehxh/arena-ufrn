@@ -92,6 +92,22 @@ export function inicioReservaNoFuturo(date, startTime, agora = new Date()) {
     return `${date.toISOString().slice(0, 10)}T${startTime}` > `${atual.date}T${atual.time}`;
 }
 
+export const LIMITE_RESERVAS_POR_SEMANA = 2;
+
+export function obterIntervaloSemanaReserva(date) {
+    const normalizada = normalizarDataReserva(date);
+    const diaSemana = normalizada.getUTCDay();
+    const deslocamentoSegunda = diaSemana === 0 ? -6 : 1 - diaSemana;
+
+    const inicioSemana = new Date(normalizada.getTime());
+    inicioSemana.setUTCDate(inicioSemana.getUTCDate() + deslocamentoSegunda);
+
+    const fimSemana = new Date(inicioSemana.getTime());
+    fimSemana.setUTCDate(fimSemana.getUTCDate() + 6);
+
+    return { inicioSemana, fimSemana };
+}
+
 export function validarDataFuturaReserva(date, startTime, agora = new Date()) {
     const atual = obterDataHoraFortaleza(agora);
     const dia = date.toISOString().slice(0, 10);
