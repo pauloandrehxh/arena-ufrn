@@ -99,10 +99,10 @@ export function obterIntervaloSemanaReserva(date) {
     const diaSemana = normalizada.getUTCDay();
     const deslocamentoSegunda = diaSemana === 0 ? -6 : 1 - diaSemana;
 
-    const inicioSemana = new Date(normalizada.getTime());
+    const inicioSemana = new Date(normalizada);
     inicioSemana.setUTCDate(inicioSemana.getUTCDate() + deslocamentoSegunda);
 
-    const fimSemana = new Date(inicioSemana.getTime());
+    const fimSemana = new Date(inicioSemana);
     fimSemana.setUTCDate(fimSemana.getUTCDate() + 6);
 
     return { inicioSemana, fimSemana };
