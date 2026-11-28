@@ -234,6 +234,9 @@ function ResumoReservaSidebar({
                             </Link>
                         </div>
                     )}
+                    <p className="text-[11px] text-slate-500 mt-3 text-center">
+                        Uso equitativo: máximo de 2 horários por semana por usuário.
+                    </p>
                 </div>
             </div>
 

@@ -6,10 +6,10 @@ import {
     LogOut,
     Menu,
     ShieldCheck,
-    Sun,
     UserPlus,
     X,
 } from 'lucide-react';
+import { ArenaLogo } from './ui/ArenaLogo';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 
@@ -48,14 +48,12 @@ export function Navbar() {
                     onClick={fecharMenu}
                     className="flex items-center gap-2.5 min-w-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ufrn-600 rounded-xl"
                 >
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-ufrn-800 to-ufrn-600 text-amber-300 flex items-center justify-center shadow-sm shrink-0 group-hover:scale-105 transition-transform">
-                        <Sun className="w-5 h-5" aria-hidden="true" />
-                    </div>
+                    <ArenaLogo className="w-10 h-10 shrink-0 drop-shadow-xs group-hover:scale-105 transition-transform" />
                     <div className="min-w-0">
                         <span className="block text-lg font-extrabold text-slate-900 tracking-tight leading-none truncate">
-                            Arena UFRN
+                            Arena <span className="text-ufrn-700">UFRN</span>
                         </span>
-                        <span className="hidden sm:block text-[11px] font-medium text-slate-500 leading-tight">
+                        <span className="hidden sm:block text-[11px] font-semibold text-slate-500 leading-tight mt-0.5">
                             Quadras de Areia
                         </span>
                     </div>

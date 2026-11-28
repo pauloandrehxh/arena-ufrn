@@ -123,7 +123,7 @@ describe('US01 - aplicação completa com PostgreSQL isolado', () => {
         expect((await postReserva()).status).toBe(201);
         const outraQuadra = await prisma.quadra.create({ data: { name: 'Outra quadra' } });
         expect((await postReserva(dados({ quadraId: outraQuadra.id }))).status).toBe(201);
-        expect((await postReserva(dados({ date: '2099-10-11' }))).status).toBe(201);
+        expect((await postReserva(dados({ date: '2099-10-12' }))).status).toBe(201);
         expect(await prisma.reserva.count()).toBe(3);
     });
 
@@ -147,5 +147,76 @@ describe('US01 - aplicação completa com PostgreSQL isolado', () => {
         ]);
         expect(respostas.map(({ status }) => status).sort()).toEqual([201, 400]);
         expect(await prisma.reserva.count({ where: { status: 'ATIVA' } })).toBe(1);
+    });
+});
+
+describe('US10 - limite semanal de 2 horários por usuário no PostgreSQL', () => {
+    test('permite até 2 reservas na mesma semana e rejeita a 3ª sem persistir', async () => {
+        // Semana de segunda 2099-10-05 a domingo 2099-10-11
+        expect((await postReserva(dados({ date: '2099-10-06', startTime: '08:00', endTime: '09:00' }))).status).toBe(201);
+        expect((await postReserva(dados({ date: '2099-10-11', startTime: '09:00', endTime: '10:00' }))).status).toBe(201);
+
+        const terceira = await postReserva(dados({ date: '2099-10-08', startTime: '10:00', endTime: '11:00' }));
+        expect(terceira.status).toBe(400);
+        expect(terceira.body.message).toMatch(/máximo 2 horários por semana/i);
+        expect(await prisma.reserva.count({ where: { status: 'ATIVA' } })).toBe(2);
+
+        // Na semana seguinte (segunda 2099-10-12) deve permitir novamente
+        const proximaSemana = await postReserva(dados({ date: '2099-10-12', startTime: '08:00', endTime: '09:00' }));
+        expect(proximaSemana.status).toBe(201);
+    });
+
+    test('cancelar uma reserva libera a cota semanal para novo agendamento', async () => {
+        const r1 = await postReserva(dados({ date: '2099-10-06', startTime: '08:00', endTime: '09:00' }));
+        const r2 = await postReserva(dados({ date: '2099-10-07', startTime: '08:00', endTime: '09:00' }));
+        expect(r1.status).toBe(201);
+        expect(r2.status).toBe(201);
+
+        const cancelamento = await request(app)
+            .patch(`/api/reservas/${r1.body.id}/cancelamento`)
+            .set('Authorization', `Bearer ${tokenUsuario}`);
+        expect(cancelamento.status).toBe(200);
+
+        const novaNaSemana = await postReserva(dados({ date: '2099-10-09', startTime: '14:00', endTime: '15:00' }));
+        expect(novaNaSemana.status).toBe(201);
+    });
+
+    test('reagendar na mesma semana respeita o limite e bloqueia mover para semana lotada', async () => {
+        const r1 = await postReserva(dados({ date: '2099-10-06', startTime: '08:00', endTime: '09:00' }));
+        const r2 = await postReserva(dados({ date: '2099-10-07', startTime: '08:00', endTime: '09:00' }));
+        expect(r1.status).toBe(201);
+        expect(r2.status).toBe(201);
+
+        // Reagendar r1 dentro da mesma semana continua permitido
+        const reagMesmaSemana = await request(app)
+            .put(`/api/reservas/${r1.body.id}`)
+            .set('Authorization', `Bearer ${tokenUsuario}`)
+            .send({ date: '2099-10-08', startTime: '10:00', endTime: '11:00' });
+        expect(reagMesmaSemana.status).toBe(200);
+
+        // Cria reserva na semana seguinte e tenta mover para a semana já lotada (2/2)
+        const rSemana2 = await postReserva(dados({ date: '2099-10-13', startTime: '08:00', endTime: '09:00' }));
+        expect(rSemana2.status).toBe(201);
+
+        const reagParaLotada = await request(app)
+            .put(`/api/reservas/${rSemana2.body.id}`)
+            .set('Authorization', `Bearer ${tokenUsuario}`)
+            .send({ date: '2099-10-09', startTime: '14:00', endTime: '15:00' });
+        expect(reagParaLotada.status).toBe(400);
+        expect(reagParaLotada.body.message).toMatch(/máximo 2 horários por semana/i);
+    });
+
+    test('requisições simultâneas do mesmo usuário em quadras diferentes não burlam o limite semanal', async () => {
+        const outraQuadra = await prisma.quadra.create({ data: { name: 'Quadra B' } });
+
+        expect((await postReserva(dados({ date: '2099-10-06', startTime: '08:00', endTime: '09:00' }))).status).toBe(201);
+
+        const respostas = await Promise.all([
+            postReserva(dados({ quadraId: quadra.id, date: '2099-10-07', startTime: '10:00', endTime: '11:00' })),
+            postReserva(dados({ quadraId: outraQuadra.id, date: '2099-10-08', startTime: '10:00', endTime: '11:00' })),
+        ]);
+
+        expect(respostas.map(({ status }) => status).sort()).toEqual([201, 400]);
+        expect(await prisma.reserva.count({ where: { usuarioId: usuario.id, status: 'ATIVA' } })).toBe(2);
     });
 });
