@@ -34,7 +34,7 @@ export function Footer() {
                     </div>
                 </div>
 
-                <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+                <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left text-xs text-slate-400">
                     <p>© {new Date().getFullYear()} Arena UFRN — Universidade Federal do Rio Grande do Norte</p>
                     <p>Funcionamento diário das 08:00 às 22:00 (Horário de Fortaleza)</p>
                 </div>

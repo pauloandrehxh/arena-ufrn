@@ -172,17 +172,17 @@ export function QuadrasSection() {
     }
 
     return (
-        <section id="quadras" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 w-full">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+        <section id="quadras" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 w-full">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 sm:gap-6 mb-8 sm:mb-10">
                 <div>
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ufrn-700 bg-ufrn-50 px-3 py-1 rounded-full mb-3">
                         <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                         Catálogo Oficial
                     </span>
-                    <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+                    <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                         Quadras Disponíveis
                     </h2>
-                    <p className="text-slate-600 mt-1.5">
+                    <p className="text-sm sm:text-base text-slate-600 mt-1.5">
                         Escolha uma quadra para consultar a grade de horários e garantir sua partida.
                     </p>
                 </div>
@@ -197,11 +197,11 @@ export function QuadrasSection() {
                                 onChange={(e) => setBusca(e.target.value)}
                                 placeholder="Buscar quadra ou modalidade..."
                                 aria-label="Buscar quadra ou modalidade"
-                                className="w-full sm:w-64 pl-9 pr-4 py-2 rounded-xl bg-white border border-sand-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-ufrn-600"
+                                className="w-full sm:w-64 pl-9 pr-4 py-2.5 sm:py-2 rounded-xl bg-white border border-sand-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-ufrn-600"
                             />
                         </div>
 
-                        <div className="inline-flex rounded-xl bg-sand-100 p-1 border border-sand-200">
+                        <div className="grid grid-cols-3 sm:inline-flex rounded-xl bg-sand-100 p-1 border border-sand-200 w-full sm:w-auto">
                             {[
                                 { id: 'TODAS', label: `Todas (${quadras.length})` },
                                 { id: 'DISPONIVEIS', label: `Livres (${totalDisponiveis})` },
@@ -211,7 +211,7 @@ export function QuadrasSection() {
                                     key={aba.id}
                                     type="button"
                                     onClick={() => setFiltroStatus(aba.id)}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                    className={`px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-center transition-colors cursor-pointer ${
                                         filtroStatus === aba.id
                                             ? 'bg-white text-ufrn-900 shadow-xs'
                                             : 'text-slate-600 hover:text-slate-900'
