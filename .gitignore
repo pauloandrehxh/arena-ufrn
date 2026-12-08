@@ -49,3 +49,7 @@ cypress/screenshots/
 prisma/dev.db
 prisma/dev.db-journal
 generated/
+
+# Mutation testing (StrykerJS)
+.stryker-tmp/
+reports/

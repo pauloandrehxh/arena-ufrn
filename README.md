@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="https://skillicons.dev/icons?i=js,react,vite,tailwind,nodejs,express,prisma,sqlite,jest,git,github" alt="Tecnologias utilizadas">
+  <img src="https://skillicons.dev/icons?i=js,react,vite,tailwind,nodejs,express,prisma,postgres,docker,jest,selenium,git,github" alt="Tecnologias utilizadas">
 </p>
 
 ## Navegação
@@ -47,7 +47,7 @@ O projeto está sendo desenvolvido como atividade acadêmica em dupla e tem como
 * testes automatizados;
 * controle de versão com Git e GitHub.
 
-A proposta é permitir que usuários consultem quadras disponíveis e, futuramente, realizem reservas de horários através da plataforma.
+A proposta é permitir que alunos consultem quadras e disponibilidade em tempo real, realizem, reagendem e cancelem reservas com uso equitativo (até 2 horários por semana) e que gestores administrem o catálogo, usuários e a agenda completa através da plataforma.
 
 ## Documentação
 
@@ -100,12 +100,16 @@ Consulte os documentos para mais detalhes sobre visão do projeto, decisões de 
 | `node:crypto`       | Hash de senhas com `scrypt` e salt aleatório   |
 | RBAC (`ALUNO`/`GESTOR`) | Rotas e páginas restritas (`/minhas-reservas`, `/admin`) |
 
-### Testes
+### Testes e Qualidade
 
-| Tecnologia | Utilização                   |
-| ---------- | ---------------------------- |
-| Jest       | Framework de testes          |
-| Supertest  | Testes das rotas HTTP da API |
+| Tecnologia | Utilização |
+| ---------- | ---------- |
+| Jest 30 | Testes de unidade, integração e cobertura LCOV |
+| Supertest | Testes das rotas HTTP da API em memória |
+| StrykerJS 10 | Testes de mutação no backend (`88,3%` de Mutation Score) |
+| Selenium WebDriver | Testes de sistema End-to-End (E2E) com Firefox Headless |
+| SonarQube (LABENS) | Análise estática e Quality Gate bloqueante no CI |
+| ESLint 10 | Padronização e checagem estática do frontend |
 
 ### Ferramentas
 
@@ -134,21 +138,24 @@ O projeto utiliza uma arquitetura **cliente-servidor**.
            │
            ▼
 ┌─────────────────────┐
-│     Prisma ORM      │
+│     Prisma ORM 7    │
 └──────────┬──────────┘
            │
            ▼
 ┌─────────────────────┐
-│       SQLite        │
+│    PostgreSQL 16    │
 └─────────────────────┘
 ```
 
 ### Arquitetura do backend
 
-O backend é organizado em camadas para separar responsabilidades:
+O backend é organizado em camadas com injeção de dependências (`createApp(prisma, { agora, jwtSecret })`) para separar responsabilidades e garantir alta testabilidade:
 
 ```text
 Requisição HTTP
+      │
+      ▼
+Middlewares (CORS / JWT / RBAC)
       │
       ▼
     Routes
@@ -160,10 +167,10 @@ Requisição HTTP
    Services
       │
       ▼
- Prisma ORM
+ Prisma ORM 7
       │
       ▼
-    SQLite
+ PostgreSQL 16
 ```
 
 Cada camada possui uma responsabilidade específica:
@@ -185,30 +192,42 @@ http://localhost:3000
 
 ### Geral
 
-| Método | Endpoint    | Descrição                          |
-| ------ | ----------- | ---------------------------------- |
-| GET    | `/`         | Verifica se a API está funcionando |
-| GET    | `/api/test` | Testa a comunicação com o backend  |
+| Método | Endpoint    | Descrição                                           |
+| ------ | ----------- | --------------------------------------------------- |
+| GET    | `/`         | Verifica a API (ou entrega o build React em prod.)  |
+| GET    | `/api/test` | Testa a comunicação com o backend                   |
+| GET    | `/health`   | Health check do servidor e conectividade PostgreSQL |
 
-### Quadras
+### Autenticação
 
-| Método | Endpoint           | Descrição                |
-| ------ | ------------------ | ------------------------ |
-| GET    | `/api/quadras`     | Lista todas as quadras   |
-| GET    | `/api/quadras/:id` | Busca uma quadra pelo ID |
-| POST   | `/api/quadras`     | Cadastra uma nova quadra |
-| PUT    | `/api/quadras/:id` | Atualiza uma quadra      |
-| DELETE | `/api/quadras/:id` | Remove uma quadra        |
+| Método | Endpoint             | Acesso        | Descrição                                          |
+| ------ | -------------------- | ------------- | -------------------------------------------------- |
+| POST   | `/api/auth/register` | Público       | Cadastra aluno (`scrypt`), emite cookie `HttpOnly` |
+| POST   | `/api/auth/login`    | Público       | Autentica por e-mail ou matrícula e emite JWT      |
+| GET    | `/api/auth/me`       | Autenticado   | Retorna dados do usuário autenticado               |
+| POST   | `/api/auth/logout`   | Autenticado   | Encerra a sessão limpando o cookie `arena_token`   |
+
+### Quadras e Disponibilidade
+
+| Método | Endpoint                       | Acesso  | Descrição                                            |
+| ------ | ------------------------------ | ------- | ---------------------------------------------------- |
+| GET    | `/api/quadras`                 | Público | Lista todas as quadras                               |
+| GET    | `/api/quadras/:id`             | Público | Busca uma quadra pelo ID                             |
+| GET    | `/api/quadras/disponibilidade` | Público | Calcula ocupações e blocos livres (`08:00`–`22:00`)  |
+| POST   | `/api/quadras`                 | GESTOR  | Cadastra uma nova quadra                             |
+| PUT    | `/api/quadras/:id`             | GESTOR  | Atualiza dados de uma quadra                         |
+| PATCH  | `/api/quadras/:id/status`      | GESTOR  | Coloca em manutenção ou reativa a quadra             |
+| DELETE | `/api/quadras/:id`             | GESTOR  | Remove quadra sem reservas vinculadas (`409` se há)  |
 
 ### Usuários
 
-| Método | Endpoint            | Descrição                |
-| ------ | ------------------- | ------------------------ |
-| GET    | `/api/usuarios`     | Lista todos os usuários  |
-| GET    | `/api/usuarios/:id` | Busca um usuário pelo ID |
-| POST   | `/api/usuarios`     | Cadastra um novo usuário |
-| PUT    | `/api/usuarios/:id` | Atualiza um usuário      |
-| DELETE | `/api/usuarios/:id` | Remove um usuário        |
+| Método | Endpoint            | Acesso | Descrição                                      |
+| ------ | ------------------- | ------ | ---------------------------------------------- |
+| GET    | `/api/usuarios`     | GESTOR | Lista todos os usuários (sem `passwordHash`)   |
+| GET    | `/api/usuarios/:id` | GESTOR | Busca um usuário pelo ID                       |
+| POST   | `/api/usuarios`     | GESTOR | Cadastra um novo usuário                       |
+| PUT    | `/api/usuarios/:id` | GESTOR | Atualiza dados, perfil ou situação ativa       |
+| DELETE | `/api/usuarios/:id` | GESTOR | Remove usuário sem reservas vinculadas (`409`) |
 
 ### Exemplo de criação de usuário
 
@@ -239,25 +258,26 @@ Exemplo de resposta:
 
 ### Reservas
 
-| Método | Endpoint | Descrição |
-|---|---|---|
-| POST | `/api/reservas` | Cria reserva ATIVA |
-| GET | `/api/reservas` | Lista reservas |
-| GET | `/api/reservas/:id` | Consulta pelo ID |
-| GET | `/api/reservas/usuario/:usuarioId` | Lista por usuário |
-| GET | `/api/reservas/quadra/:quadraId` | Lista por quadra |
-| PUT | `/api/reservas/:id` | Atualiza dados da reserva |
-| PATCH | `/api/reservas/:id/cancelamento` | Cancela logicamente e retorna a reserva (200) |
-| DELETE | `/api/reservas/:id` | Cancela logicamente e retorna 204; preserva o histórico |
+| Método | Endpoint                         | Acesso           | Descrição                                      |
+| ------ | -------------------------------- | ---------------- | ---------------------------------------------- |
+| POST   | `/api/reservas`                  | Autenticado      | Cria reserva `ATIVA` (até 2 horários/semana)   |
+| GET    | `/api/reservas/minhas`           | Autenticado      | Lista reservas do próprio usuário (com filtros)|
+| GET    | `/api/reservas`                  | GESTOR           | Lista agenda geral (filtros quadra/status/data)|
+| GET    | `/api/reservas/:id`              | Titular / GESTOR | Consulta reserva pelo ID                       |
+| GET    | `/api/reservas/usuario/:usuarioId`| Titular / GESTOR | Lista reservas por usuário                     |
+| GET    | `/api/reservas/quadra/:quadraId` | GESTOR           | Lista reservas por quadra                      |
+| PUT    | `/api/reservas/:id`              | Titular / GESTOR | Reagenda reserva `ATIVA` futura                |
+| PATCH  | `/api/reservas/:id/cancelamento` | Titular / GESTOR | Cancela logicamente e retorna a reserva (200)  |
+| DELETE | `/api/reservas/:id`              | Titular / GESTOR | Cancela logicamente e retorna 204 (sem apagar) |
 
-Contrato da criação (US01): `usuarioId`/`quadraId` são inteiros JSON positivos;
+Contrato da criação (US01/US10): `usuarioId`/`quadraId` são inteiros JSON positivos;
 `date` é `YYYY-MM-DD`; `startTime`/`endTime` são `HH:mm` válidos. Os horários são
 interpretados em `America/Fortaleza`; início deve estar no futuro, inclusive no
-dia atual. O dia é armazenado à meia-noite UTC apenas por convenção de calendário.
-A criação fixa estado ATIVA e verifica sobreposição de reservas ATIVA na mesma
-transação. Intervalos contíguos e horários de reservas CANCELADA não bloqueiam
-uma nova reserva. Entradas inválidas retornam 400; erros inesperados retornam 500
-sem detalhes internos. Não há autenticação: usar apenas homologação restrita.
+dia atual. A criação fixa estado `ATIVA`, valida limite semanal de 2 horários por
+usuário e verifica sobreposição na mesma transação usando `pg_advisory_xact_lock`
+no PostgreSQL. Intervalos contíguos e reservas `CANCELADA` não bloqueiam novas
+reservas. Todas as rotas de reserva exigem sessão autenticada (cookie `HttpOnly`
+ou `Authorization: Bearer`) e respeitam RBAC (`ALUNO`/`GESTOR`).
 
 ```json
 {
@@ -380,12 +400,14 @@ http://localhost:5173
 
 ## Testes
 
-O backend possui testes automatizados utilizando **Jest** e **Supertest**.
+O projeto utiliza uma estratégia multicamada de testes automatizados:
 
-Os testes unitários e as suítes iniciais de integração usam mocks do Prisma.
-A suíte `tests/integration/reservas.persistencia.test.js` utiliza a aplicação
-completa e um SQLite temporário exclusivo, aplicando as migrations do projeto.
-Nenhuma dessas suítes deve modificar o banco de desenvolvimento.
+- **Unidade (`backend/tests/unit/`, 7 suítes):** Jest 30 com Mock Objects do Prisma/JWT e controle de relógio (`useFakeTimers` / injeção de `agora`).
+- **Integração de módulos (`backend/tests/integration/`):** Supertest + Express + Prisma mockado (e diretório temporário em `static-app`).
+- **Integração de persistência (`backend/tests/integration/`):** aplicação completa (`createApp`) contra **PostgreSQL 16 real** em schemas efêmeros isolados (`test_<uuid>` via `tests/helpers/banco-teste.js`), testando migrations, concorrência (`pg_advisory_xact_lock`), rollback com trigger PL/pgSQL, disponibilidade, RBAC e `/health`. Nenhuma suíte altera o banco de desenvolvimento.
+- **Testes de Mutação (`backend/stryker.config.mjs`):** StrykerJS (`88,3%` de Mutation Score global e `91,5%` em `src/services/`).
+- **Aceitação / QA (`backend/tests/acceptance/quadras.qa.js`):** runner independente com 13 cenários (`pnpm qa:quadras`).
+- **Sistema / E2E (`frontend/e2e/home.e2e.test.js`):** Selenium WebDriver + Firefox Headless executando 5 fluxos completos (`pnpm --dir frontend test:e2e`).
 
 ### Executar todos os testes
 
@@ -472,17 +494,12 @@ Essa separação tornou mais claro o papel de cada tipo de teste e também aumen
 
 O projeto utiliza **GitHub Actions** para executar automaticamente verificações sempre que mudanças são enviadas ao repositório. O workflow está em [`.github/workflows/backend-ci.yaml`](./.github/workflows/backend-ci.yaml) e é acionado por `push` e `pull_request` para `main`.
 
-O job de CI realiza:
+O pipeline completo possui 4 jobs em [`.github/workflows/backend-ci.yaml`](./.github/workflows/backend-ci.yaml):
 
-1. configuração do ambiente com cache dos lockfiles;
-2. instalação das dependências de backend e frontend;
-3. checagem estática do backend e lint do frontend;
-4. geração do Prisma Client;
-5. execução dos testes unitários;
-6. execução dos testes de integração;
-7. geração da cobertura, upload do relatório e análise com SonarQube.
-
-Qualquer falha nesses passos bloqueia a publicação. Em `push` na `main` com o CI verde, o job `deploy` dispara o deploy hook da Render com o commit testado e, em seguida, o job `smoke` verifica `GET /health` na aplicação publicada. O deploy não é disparado por Pull Request.
+1. **`test-and-sonar` (Shift-Left):** cache de lockfiles, checagem estática (`node --check`), ESLint + build do frontend, geração do Prisma Client, testes unitários, testes de integração em PostgreSQL 16 real, cobertura LCOV e análise **SonarQube com Quality Gate bloqueante** (`-Dsonar.qualitygate.wait=true`).
+2. **`e2e-headless` (Shift-Left):** sobe PostgreSQL 16, aplica migrations e `seed`, compila o frontend, inicia o servidor, aguarda `GET /health` e executa os 5 cenários **Selenium + Firefox Headless**.
+3. **`deploy` (CD):** apenas em `push` na `main` ou tags `v*.*.*` com o CI verde, dispara o Deploy Hook da Render com o commit SHA testado.
+4. **`smoke` (Shift-Right):** valida pós-deploy `GET /health` (`status: "ok"` e `database: "up"`), `GET /` (HTML do React) e `GET /api/quadras` na aplicação publicada.
 
 O `Dockerfile` multi-stage gera um único container com o backend Express servindo o build do React. `render.yaml` define o Web Service Docker com health check em `/health` e auto deploy desativado.
 
@@ -503,43 +520,16 @@ O tutorial apresenta a construção de uma API CRUD utilizando Express e demonst
 - [Supertest](https://github.com/ladjs/supertest)
 - [Prisma - Testing](https://www.prisma.io/docs/orm/prisma-client/testing)
 
-## Roadmap
+## Roadmap e Evoluções Futuras
 
-As próximas etapas planejadas para o Arena UFRN incluem:
+Todas as 12 User Stories planejadas (`US01`–`US12`) — reservas, disponibilidade, cancelamento lógico, reagendamento, limite semanal (2 horários/semana), autenticação JWT/cookie `HttpOnly`, RBAC (`ALUNO`/`GESTOR`), gestão de quadras/manutenção, gestão de usuários, frontend completo e CI/CD — já foram implementadas.
 
-### Reservas
+Como próximos passos de evolução contínua estão mapeados:
 
-O backend já cria, consulta, atualiza e cancela reservas, com relacionamentos e
-validações de data/horário/conflito. Permanecem como evolução:
-
-* autenticação de titular para cancelamento (dependência US05);
-* cálculo de disponibilidade (US04);
-* regras de uso equitativo e reagendamento seguro;
-* verificação de concorrência entre múltiplas instâncias da aplicação.
-
-### Autenticação e autorização
-
-* autenticação de usuários;
-* armazenamento seguro de senhas;
-* controle de sessão ou tokens;
-* diferenciação entre usuários e administradores;
-* proteção de endpoints.
-
-### Frontend
-
-* integração completa com os endpoints;
-* interface de gerenciamento das quadras;
-* cadastro e gerenciamento de usuários;
-* visualização de horários;
-* criação e cancelamento de reservas;
-* melhoria da responsividade e experiência do usuário.
-
-### Testes
-
-* ampliação da cobertura do backend;
-* testes das regras de negócio das reservas;
-* testes do frontend;
-* testes End-to-End dos principais fluxos.
+- **Desempenho (RNF05):** testes de carga com `k6` para medição formal de `p95 < 2s` sob concorrência elevada;
+- **Compatibilidade multi-navegador (RNF04):** expansão da suíte E2E para Chrome e Edge além do Firefox Headless;
+- **Testes de componentes React:** adição de testes unitários de interface com React Testing Library;
+- **Integração institucional:** autenticação federada (SSO/SIGAA) e notificações por e-mail.
 
 ## Equipe
 

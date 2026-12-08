@@ -113,7 +113,7 @@ export function AdminAgendaTab({ quadras, onAtualizarKpis }) {
                                             <Calendar className="w-3.5 h-3.5 text-ufrn-700" />
                                             {formatarDataBR(r.date)}
                                         </span>
-                                        <span className="block text-xs text-slate-600 mt-0.5 inline-flex items-center gap-1">
+                                        <span className="flex text-xs text-slate-600 mt-0.5 items-center gap-1">
                                             <Clock className="w-3 h-3" />
                                             {r.startTime} – {r.endTime}
                                         </span>
